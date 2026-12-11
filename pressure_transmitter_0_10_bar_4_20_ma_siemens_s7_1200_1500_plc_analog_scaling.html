@@ -1,0 +1,1469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pressure Transmitter (0–10 bar) — 4–20 mA &amp; Siemens S7-1200/1500 PLC Analog Scaling</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    // Configure Tailwind with custom industrial engineering palette and typography
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            electric: '#2563EB',
+            emerald: '#10B981',
+            amber: '#F59E0B',
+            coral: '#EF4444',
+            siemens: '#009999',
+          },
+          boxShadow: {
+            card: '0 10px 30px -10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05)',
+            elevated: '0 20px 40px -15px rgba(15, 23, 42, 0.12), 0 4px 10px rgba(15, 23, 42, 0.04)',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Crisp light/white engineering workspace surface */
+    body {
+      background-color: #f8fafc;
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(37, 99, 235, 0.06), transparent 38%),
+        radial-gradient(circle at 88% 18%, rgba(16, 185, 129, 0.06), transparent 38%),
+        linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+      background-size: auto, auto, 28px 28px, 28px 28px;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+
+    /* Staggered reveal animations controlled by .reveal-ready on root container */
+    .reveal-item {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .reveal-ready .reveal-item {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .delay-1 { transition-delay: 70ms; }
+    .delay-2 { transition-delay: 150ms; }
+    .delay-3 { transition-delay: 230ms; }
+    .delay-4 { transition-delay: 310ms; }
+    .delay-5 { transition-delay: 390ms; }
+    .delay-6 { transition-delay: 470ms; }
+    .delay-7 { transition-delay: 550ms; }
+
+    /* Fault alarm pulse */
+    @keyframes faultFlash {
+      0%, 100% {
+        background-color: rgba(239, 68, 68, 0.11);
+        border-color: rgba(239, 68, 68, 0.7);
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.32);
+      }
+      50% {
+        background-color: rgba(239, 68, 68, 0.22);
+        border-color: rgba(239, 68, 68, 1);
+        box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+      }
+    }
+
+    .fault-flash {
+      animation: faultFlash 1.15s infinite ease-in-out;
+    }
+
+    @keyframes softGlow {
+      0%, 100% { opacity: 0.82; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.03); }
+    }
+
+    .live-zero-pulse {
+      animation: softGlow 2.4s infinite ease-in-out;
+    }
+
+    /* High-precision, touch-friendly range slider */
+    input[type="range"].pressure-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 12px;
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].pressure-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 4px solid #2563eb;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35), 0 0 0 3px rgba(255, 255, 255, 0.95);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    input[type="range"].pressure-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.08);
+    }
+
+    input[type="range"].pressure-slider::-moz-range-thumb {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 4px solid #2563eb;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35), 0 0 0 3px rgba(255, 255, 255, 0.95);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.2s ease;
+    }
+
+    input[type="range"].pressure-slider.fault-mode::-webkit-slider-thumb {
+      border-color: #ef4444;
+      box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4), 0 0 0 3px rgba(255, 255, 255, 0.95);
+    }
+
+    input[type="range"].pressure-slider.fault-mode::-moz-range-thumb {
+      border-color: #ef4444;
+      box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4), 0 0 0 3px rgba(255, 255, 255, 0.95);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-blue-600 selection:text-white">
+  <div id="appRoot" class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
+    <!-- Top Header Bar -->
+    <header class="reveal-item flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-card mb-6">
+      <div class="flex items-start sm:items-center gap-3.5">
+        <div class="shrink-0 w-12 h-12 rounded-xl bg-gradient-to-br from-blue-600 via-teal-600 to-emerald-500 flex items-center justify-center text-white shadow-md">
+          <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="8"></circle>
+            <path d="M12 12l4-3"></path>
+            <path d="M8 20h8"></path>
+            <path d="M12 2v2"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-extrabold tracking-wide uppercase bg-blue-50 text-blue-700 border border-blue-200">
+              Field Instrumentation
+            </span>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-extrabold tracking-wide uppercase bg-teal-50 text-teal-800 border border-teal-200">
+              Siemens S7-1200 / S7-1500
+            </span>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-extrabold tracking-wide uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+              TIA Portal NORM_X &amp; SCALE_X
+            </span>
+          </div>
+          <h1 class="text-lg sm:text-xl font-black text-slate-900 mt-1 tracking-tight">
+            Pressure Transmitter (0–10 bar) — 4–20 mA &amp; Siemens S7-1200/1500 PLC Analog Scaling
+          </h1>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button
+          id="replayAnimBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-sm transition cursor-pointer"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+          Replay Note Animation
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Two-Column Engineering Layout -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      <!-- LEFT COLUMN (5 cols): Animated Engineering Training Note Card -->
+      <section aria-label="Animated Training Note" class="xl:col-span-5 space-y-6">
+        <article class="reveal-item delay-1 bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 shadow-elevated relative overflow-hidden">
+          <!-- High-contrast top accent bar -->
+          <div class="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-blue-600 via-teal-500 to-emerald-500"></div>
+
+          <!-- Part 1: Exact Original Note Content -->
+          <div class="reveal-item delay-1">
+            <div class="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-blue-600 mb-2">
+              <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+              Section 1 • 4–20 mA Transmitter Basics
+            </div>
+            <h2 class="text-2xl sm:text-[26px] font-black text-slate-900 leading-tight tracking-tight">
+              Example: Pressure transmitter measuring 0–10 bar
+            </h2>
+            <p class="mt-3 text-base font-medium text-slate-700 leading-relaxed bg-slate-50 border border-slate-200/90 rounded-xl p-3.5">
+              The transmitter converts the measured pressure into a proportional electrical current.
+            </p>
+          </div>
+
+          <!-- Exact Original Bullet Points -->
+          <ul class="mt-4 space-y-2.5" id="scalingBullets">
+            <li
+              data-band="min"
+              class="reveal-item delay-2 flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-white transition"
+            >
+              <span class="mt-0.5 shrink-0 px-2 py-1 rounded-lg bg-blue-600 text-white font-mono text-xs font-extrabold shadow-sm">
+                4 mA
+              </span>
+              <span class="text-sm sm:text-base font-semibold text-slate-800 leading-snug">
+                4 mA represents the minimum measurement (0 bar).
+              </span>
+            </li>
+
+            <li
+              data-band="max"
+              class="reveal-item delay-3 flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-white transition"
+            >
+              <span class="mt-0.5 shrink-0 px-2 py-1 rounded-lg bg-emerald-600 text-white font-mono text-xs font-extrabold shadow-sm">
+                20 mA
+              </span>
+              <span class="text-sm sm:text-base font-semibold text-slate-800 leading-snug">
+                20 mA represents the maximum measurement (10 bar).
+              </span>
+            </li>
+
+            <li
+              data-band="prop"
+              class="reveal-item delay-4 flex items-start gap-3 p-3 rounded-xl border border-slate-200 bg-white transition"
+            >
+              <span class="mt-0.5 shrink-0 px-2 py-1 rounded-lg bg-amber-500 text-slate-950 font-mono text-xs font-extrabold shadow-sm">
+                4–20
+              </span>
+              <span class="text-sm sm:text-base font-semibold text-slate-800 leading-snug">
+                Values between 4 and 20 mA represent proportional pressure values.
+              </span>
+            </li>
+          </ul>
+
+          <!-- Exact Original Live Zero Callout -->
+          <div class="reveal-item delay-5 mt-5 rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50/90 via-white to-red-50/50 p-4 shadow-sm">
+            <div class="flex items-start justify-between gap-2">
+              <h3 class="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-black shrink-0">?</span>
+                Why start at 4 mA instead of 0 mA?
+              </h3>
+              <span class="live-zero-pulse shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-amber-500 text-slate-950">
+                Live Zero
+              </span>
+            </div>
+
+            <p class="mt-2 text-sm sm:text-[15px] font-medium text-slate-800 leading-relaxed">
+              4 mA is called <em>live zero</em>. A current close to 0 mA can indicate a broken wire or loss of loop power, subject to the transmitter and PLC input diagnostics.
+            </p>
+          </div>
+
+          <!-- Part 2: Animated PLC Raw Data & Scaling Extension Block -->
+          <div class="reveal-item delay-6 mt-6 pt-5 border-t-2 border-dashed border-slate-200">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <div class="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-teal-700">
+                <span class="w-2 h-2 rounded-full bg-teal-600"></span>
+                Section 2 • Siemens SIMATIC S7-1200 / S7-1500
+              </div>
+              <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                INT (16-Bit)
+              </span>
+            </div>
+
+            <h3 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+              PLC Analog Input (ADC) &amp; Scaling (0–27648):
+            </h3>
+
+            <ul class="mt-3 space-y-2.5 text-sm">
+              <li class="p-3 rounded-xl bg-blue-50/70 border border-blue-200 flex items-start gap-2.5">
+                <span class="font-mono font-extrabold text-blue-700 shrink-0">•</span>
+                <div class="font-semibold text-slate-800 leading-snug">
+                  <span class="font-mono font-bold text-blue-700">4 mA</span> → Raw Integer
+                  <code class="px-1.5 py-0.5 rounded bg-white border border-blue-200 font-mono font-extrabold text-slate-900">0</code>
+                  (<code class="font-mono font-bold text-slate-700">IW64 = 0</code>) → Normalized
+                  <code class="px-1.5 py-0.5 rounded bg-white border border-blue-200 font-mono font-extrabold text-slate-900">0.0</code> → Scaled
+                  <code class="px-1.5 py-0.5 rounded bg-blue-600 font-mono font-extrabold text-white">0.0 bar</code>
+                </div>
+              </li>
+
+              <li class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-start gap-2.5">
+                <span class="font-mono font-extrabold text-emerald-700 shrink-0">•</span>
+                <div class="font-semibold text-slate-800 leading-snug">
+                  <span class="font-mono font-bold text-emerald-700">20 mA</span> → Raw Integer
+                  <code class="px-1.5 py-0.5 rounded bg-white border border-emerald-200 font-mono font-extrabold text-slate-900">27648</code>
+                  (<code class="font-mono font-bold text-slate-700">IW64 = 27648</code>) → Normalized
+                  <code class="px-1.5 py-0.5 rounded bg-white border border-emerald-200 font-mono font-extrabold text-slate-900">1.0</code> → Scaled
+                  <code class="px-1.5 py-0.5 rounded bg-emerald-600 font-mono font-extrabold text-white">10.0 bar</code>
+                </div>
+              </li>
+
+              <li class="p-3 rounded-xl bg-amber-50/70 border border-amber-200 flex items-start gap-2.5">
+                <span class="font-mono font-extrabold text-amber-700 shrink-0">•</span>
+                <div class="font-semibold text-slate-800 leading-snug">
+                  <strong class="font-extrabold text-slate-900">Overflow / Overrange</strong> (<code class="font-mono font-bold">&gt; 20 mA</code> up to <code class="font-mono font-bold">22.81 mA</code>): Raw
+                  <code class="px-1.5 py-0.5 rounded bg-white border border-amber-200 font-mono font-extrabold text-amber-900">27649 – 32511</code>
+                  (<code class="font-mono font-bold text-amber-900">32767</code> overflow)
+                </div>
+              </li>
+
+              <li class="p-3 rounded-xl bg-red-50/75 border border-red-200 flex items-start gap-2.5">
+                <span class="font-mono font-extrabold text-red-600 shrink-0">•</span>
+                <div class="font-semibold text-slate-800 leading-snug">
+                  <strong class="font-extrabold text-red-900">Underflow / Wire Break</strong> (<code class="font-mono font-bold text-red-700">&lt; 3.6 mA</code> / <code class="font-mono font-bold text-red-700">~0 mA</code>): Negative raw counts (<code class="px-1.5 py-0.5 rounded bg-white border border-red-200 font-mono font-extrabold text-red-700">-4864</code> at <code class="font-mono font-bold">1.185 mA</code>, <code class="px-1.5 py-0.5 rounded bg-red-600 font-mono font-extrabold text-white">-32768</code> underflow / wire-break alarm)
+                </div>
+              </li>
+            </ul>
+          </div>
+        </article>
+      </section>
+
+      <!-- RIGHT COLUMN (7 cols): Interactive Signal Chain Simulator & Dual-Axis Transfer Curve -->
+      <section aria-label="Interactive Signal Chain Simulator" class="xl:col-span-7 space-y-6">
+        <!-- Controls & Wire Break Toggle Card -->
+        <div class="reveal-item delay-2 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-elevated">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100">
+            <div>
+              <span class="text-xs font-extrabold uppercase tracking-wider text-blue-600">
+                Interactive Control Panel
+              </span>
+              <h2 class="text-xl font-black text-slate-900">
+                Signal Chain Simulator (Field → Loop → PLC ADC → NORM_X → SCALE_X)
+              </h2>
+            </div>
+
+            <!-- Toggle Switch for Broken Wire / Loop Power Loss (~0 mA) -->
+            <label
+              for="faultToggleSwitch"
+              id="faultToggleLabel"
+              class="inline-flex items-center justify-between sm:justify-start gap-3 px-4 py-2.5 rounded-xl border-2 border-red-400 bg-red-50/80 hover:bg-red-100/80 transition cursor-pointer select-none shadow-sm"
+            >
+              <span class="text-xs sm:text-sm font-extrabold text-red-800">
+                Simulate Broken Wire / Loop Power Loss (~0 mA)
+              </span>
+              <span class="relative inline-flex items-center shrink-0">
+                <input
+                  id="faultToggleSwitch"
+                  type="checkbox"
+                  class="sr-only peer"
+                  aria-label="Simulate Broken Wire or Loop Power Loss"
+                />
+                <span class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-600"></span>
+              </span>
+            </label>
+          </div>
+
+          <!-- Fault Alarm Banner -->
+          <div id="faultAlertBanner" class="hidden mt-4 fault-flash rounded-xl border-2 border-red-500 px-4 py-3 text-red-950 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-red-600 text-white text-xs font-black shrink-0">!</span>
+              <div class="text-xs sm:text-sm font-bold">
+                WIRE BREAK / UNDERFLOW (~0 mA): Loop current dropped below 3.6 mA. <code class="font-mono font-extrabold">%IW64 = -32768 (16#8000)</code> → <code class="font-mono font-extrabold">Wire_Break_Alarm = TRUE</code>.
+              </div>
+            </div>
+            <span class="font-mono text-xs font-extrabold uppercase px-2.5 py-1 rounded-md bg-red-600 text-white self-start sm:self-auto shrink-0">
+              PLC Fault Active
+            </span>
+          </div>
+
+          <!-- Pressure Slider & Quick Preset Buttons -->
+          <div class="mt-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <label for="pressureSlider" class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                <span>Process Pressure (PT-101):</span>
+                <span id="sliderPressureBadge" class="font-mono text-base font-black px-2.5 py-0.5 rounded-lg bg-blue-600 text-white">
+                  5.00 bar
+                </span>
+              </label>
+
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-preset="0" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-400 text-slate-800 transition cursor-pointer">
+                  0 bar (4 mA)
+                </button>
+                <button type="button" data-preset="2.5" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-400 text-slate-800 transition cursor-pointer">
+                  2.5 bar (8 mA)
+                </button>
+                <button type="button" data-preset="5" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-400 text-slate-800 transition cursor-pointer">
+                  5.0 bar (12 mA)
+                </button>
+                <button type="button" data-preset="7.5" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-400 text-slate-800 transition cursor-pointer">
+                  7.5 bar (16 mA)
+                </button>
+                <button type="button" data-preset="10" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-400 text-slate-800 transition cursor-pointer">
+                  10.0 bar (20 mA)
+                </button>
+              </div>
+            </div>
+
+            <input
+              id="pressureSlider"
+              type="range"
+              min="0"
+              max="10"
+              step="0.05"
+              value="5.00"
+              class="pressure-slider w-full"
+              aria-label="Process pressure from 0.00 to 10.00 bar"
+            />
+
+            <div class="flex justify-between text-[11px] sm:text-xs font-mono font-bold text-slate-500 mt-1.5">
+              <span>0.00 bar → 4.00 mA → IW64: 0</span>
+              <span>5.00 bar → 12.00 mA → IW64: 13824</span>
+              <span>10.00 bar → 20.00 mA → IW64: 27648</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Animated 4-Stage Signal-Flow Pipeline Diagram -->
+        <div class="reveal-item delay-3 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-elevated">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+            <div>
+              <span class="text-xs font-extrabold uppercase tracking-wider text-teal-700">
+                End-to-End Automation Pipeline
+              </span>
+              <h3 class="text-lg font-black text-slate-900">
+                1. Field Transmitter → 2. 4–20 mA Loop → 3. PLC ADC (%IW64) → 4. TIA Portal NORM_X &amp; SCALE_X
+              </h3>
+            </div>
+            <span id="pipelineStatusPill" class="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-mono font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
+              NORMAL (4–20 mA)
+            </span>
+          </div>
+
+          <!-- Animated Canvas showing Field Gauge + 2-Wire Current Pulses + PLC ADC -->
+          <div class="rounded-xl border border-slate-200 bg-slate-50/80 overflow-hidden mb-4">
+            <canvas id="pipelineCanvas" class="h-[235px] sm:h-[250px]"></canvas>
+          </div>
+
+          <!-- 4 Synchronized Digital Stage Readout Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <!-- Stage 1: Field Transmitter (PT-101, 0-10 bar) -->
+            <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider text-blue-700">Stage 1 • Sensor</span>
+                  <span class="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">PT-101</span>
+                </div>
+                <div class="text-xs font-bold text-slate-600 mt-0.5">Field Transmitter (0–10 bar)</div>
+              </div>
+              <div class="mt-2.5 pt-2 border-t border-slate-200/80">
+                <div class="flex items-baseline gap-1">
+                  <span id="stage1Pressure" class="font-mono text-2xl font-black text-blue-600">5.00</span>
+                  <span class="font-mono text-xs font-bold text-slate-600">bar</span>
+                </div>
+                <div id="stage1SpanPct" class="font-mono text-[11px] font-semibold text-slate-500 mt-0.5">
+                  50.0% of 0–10 bar range
+                </div>
+              </div>
+            </div>
+
+            <!-- Stage 2: 4-20 mA Current Loop -->
+            <div id="stage2Card" class="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 flex flex-col justify-between transition">
+              <div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">Stage 2 • Loop</span>
+                  <span id="stage2Badge" class="font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">NORMAL</span>
+                </div>
+                <div class="text-xs font-bold text-slate-600 mt-0.5">4–20 mA Current Loop</div>
+              </div>
+              <div class="mt-2.5 pt-2 border-t border-slate-200/80">
+                <div class="flex items-baseline gap-1">
+                  <span id="stage2Current" class="font-mono text-2xl font-black text-emerald-600">12.00</span>
+                  <span class="font-mono text-xs font-bold text-slate-600">mA</span>
+                </div>
+                <div id="stage2StatusText" class="font-mono text-[11px] font-bold text-emerald-700 mt-0.5">
+                  NORMAL (4–20 mA)
+                </div>
+              </div>
+            </div>
+
+            <!-- Stage 3: PLC Analog Input Card (%IW64 Raw Data) -->
+            <div id="stage3Card" class="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 flex flex-col justify-between transition">
+              <div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider text-teal-700">Stage 3 • PLC ADC</span>
+                  <span class="font-mono text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-teal-100 text-teal-900">%IW64</span>
+                </div>
+                <div class="text-xs font-bold text-slate-600 mt-0.5">Raw Integer Count (INT)</div>
+              </div>
+              <div class="mt-2.5 pt-2 border-t border-slate-200/80">
+                <div class="flex items-baseline justify-between gap-1">
+                  <span id="stage3RawInt" class="font-mono text-2xl font-black text-slate-900">13824</span>
+                  <span id="stage3RawHex" class="font-mono text-xs font-extrabold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-700">16#3600</span>
+                </div>
+                <div id="stage3RangeNote" class="font-mono text-[11px] font-semibold text-slate-500 mt-0.5">
+                  Nominal: 0 to 27648
+                </div>
+              </div>
+            </div>
+
+            <!-- Stage 4: TIA Portal Scaling Blocks (NORM_X -> SCALE_X) -->
+            <div id="stage4Card" class="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 flex flex-col justify-between transition">
+              <div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">Stage 4 • TIA Portal</span>
+                  <span id="stage4AlarmBadge" class="font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">ALM: FALSE</span>
+                </div>
+                <div class="text-xs font-bold text-slate-600 mt-0.5">NORM_X → SCALE_X</div>
+              </div>
+              <div class="mt-2.5 pt-2 border-t border-slate-200/80 space-y-1">
+                <div class="flex items-center justify-between text-xs font-mono">
+                  <span class="font-bold text-slate-600">Norm_Out:</span>
+                  <span id="stage4NormOut" class="font-extrabold text-indigo-700">0.5000</span>
+                </div>
+                <div class="flex items-center justify-between text-xs font-mono">
+                  <span class="font-bold text-slate-600">Scaled:</span>
+                  <span id="stage4ScaledOut" class="font-black text-blue-700">5.00 bar</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Detailed TIA Portal Function Block Diagram (NORM_X -> SCALE_X + Wire_Break_Alarm) -->
+          <div class="mt-4 rounded-xl border border-slate-200 bg-slate-900 text-slate-100 p-4 overflow-x-auto">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-3 border-b border-slate-700/80">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-teal-400">
+                TIA Portal Ladder / FBD Live Execution Monitor
+              </span>
+              <span id="wireBreakFlagDisplay" class="font-mono text-xs font-extrabold px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                Wire_Break_Alarm = FALSE (IW64 ≥ -691)
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-11 gap-3 items-center font-mono text-xs">
+              <!-- NORM_X Block -->
+              <div class="md:col-span-5 rounded-lg border border-teal-500/50 bg-slate-800/90 p-3">
+                <div class="flex items-center justify-between text-teal-300 font-extrabold pb-1.5 mb-2 border-b border-slate-700">
+                  <span>NORM_X (Int → Real)</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-teal-500/20">FC / Box 1</span>
+                </div>
+                <div class="space-y-1">
+                  <div class="flex justify-between">
+                    <span class="text-slate-400">MIN (Int):</span>
+                    <span class="text-white font-bold">0</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-slate-400">VALUE (%IW64):</span>
+                    <span id="fbdIw64" class="text-amber-300 font-extrabold">13824</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-slate-400">MAX (Int):</span>
+                    <span class="text-white font-bold">27648</span>
+                  </div>
+                  <div class="flex justify-between pt-1.5 mt-1.5 border-t border-slate-700">
+                    <span class="text-teal-300 font-bold">OUT (Norm_Out):</span>
+                    <span id="fbdNormOut" class="text-emerald-300 font-extrabold">0.5000</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Connector Arrow -->
+              <div class="md:col-span-1 flex md:flex-col items-center justify-center text-teal-400 font-black text-sm py-1">
+                <span class="hidden md:inline">───▶</span>
+                <span class="md:hidden">▼</span>
+              </div>
+
+              <!-- SCALE_X Block -->
+              <div class="md:col-span-5 rounded-lg border border-blue-500/50 bg-slate-800/90 p-3">
+                <div class="flex items-center justify-between text-blue-300 font-extrabold pb-1.5 mb-2 border-b border-slate-700">
+                  <span>SCALE_X (Real → Real)</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20">FC / Box 2</span>
+                </div>
+                <div class="space-y-1">
+                  <div class="flex justify-between">
+                    <span class="text-slate-400">MIN (Real):</span>
+                    <span class="text-white font-bold">0.0</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-slate-400">VALUE (Norm_Out):</span>
+                    <span id="fbdScaleIn" class="text-emerald-300 font-extrabold">0.5000</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-slate-400">MAX (Real):</span>
+                    <span class="text-white font-bold">10.0</span>
+                  </div>
+                  <div class="flex justify-between pt-1.5 mt-1.5 border-t border-slate-700">
+                    <span class="text-blue-300 font-bold">OUT (Pressure_bar):</span>
+                    <span id="fbdScaleOut" class="text-sky-300 font-extrabold">5.00 bar</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dual-Axis Transfer Characteristic Curve & Dynamic Formula Breakdown -->
+        <div class="reveal-item delay-4 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-elevated">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+            <div>
+              <span class="text-xs font-extrabold uppercase tracking-wider text-amber-600">
+                Dual-Axis Transfer Characteristic
+              </span>
+              <h3 class="text-lg font-black text-slate-900">
+                Pressure (0–10 bar) vs. Loop Current (4–20 mA) &amp; PLC Raw Integer (0–27648)
+              </h3>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+              <span class="px-2.5 py-1 rounded-md bg-blue-50 text-blue-800 border border-blue-200">
+                Left Axis: Loop mA
+              </span>
+              <span class="px-2.5 py-1 rounded-md bg-teal-50 text-teal-800 border border-teal-200">
+                Right Axis: PLC Raw INT
+              </span>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 bg-slate-50/80 overflow-hidden">
+            <canvas id="curveCanvas" class="h-[275px] sm:h-[295px]"></canvas>
+          </div>
+
+          <!-- Dynamic Step-by-Step Formula Breakdown -->
+          <div class="mt-4">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">
+              Live Step-by-Step Mathematical Breakdown
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 font-mono text-xs">
+              <div class="rounded-xl border border-blue-200 bg-blue-50/60 p-3">
+                <div class="font-extrabold text-blue-800 mb-1">1. Current (mA)</div>
+                <div class="text-slate-600">I = 4 + (P / 10) × 16</div>
+                <div id="formulaStep1" class="mt-1.5 font-black text-slate-900">
+                  I = 12.00 mA
+                </div>
+              </div>
+
+              <div class="rounded-xl border border-teal-200 bg-teal-50/60 p-3">
+                <div class="font-extrabold text-teal-800 mb-1">2. PLC Raw (%IW64)</div>
+                <div class="text-slate-600">Raw = ((I - 4) / 16) × 27648</div>
+                <div id="formulaStep2" class="mt-1.5 font-black text-slate-900">
+                  Raw = 13824
+                </div>
+              </div>
+
+              <div class="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3">
+                <div class="font-extrabold text-indigo-800 mb-1">3. NORM_X Output</div>
+                <div class="text-slate-600">Norm = Raw / 27648</div>
+                <div id="formulaStep3" class="mt-1.5 font-black text-slate-900">
+                  Norm = 0.5000
+                </div>
+              </div>
+
+              <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                <div class="font-extrabold text-emerald-800 mb-1">4. SCALE_X Output</div>
+                <div class="text-slate-600">Scaled = Norm × 10.0</div>
+                <div id="formulaStep4" class="mt-1.5 font-black text-slate-900">
+                  Scaled = 5.00 bar
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Pressure Transmitter (0–10 bar) — 4–20 mA & Siemens S7-1200/1500 PLC Analog Scaling
+     *
+     * Siemens SIMATIC S7-1200 / S7-1500 Analog Input Conversion Formulas:
+     *   1. Loop Current:  I (mA)   = 4 + (P / 10) * 16
+     *   2. PLC Raw INT:   Raw      = Math.round(((I - 4) / 16) * 27648)
+     *      - At 4.00 mA  -> Raw = 0      (16#0000)
+     *      - At 20.00 mA -> Raw = 27648  (16#6C00)
+     *      - Wire Break / Loss of Loop Power (~0 mA): Raw = -32768 (16#8000, Underflow)
+     *   3. NORM_X Output: Norm     = Raw / 27648
+     *   4. SCALE_X Out:   Scaled   = Norm * 10.0  (clamped to 0.00 bar on wire-break diagnostic fault)
+     */
+    (function () {
+      const state = {
+        pressure: 5.0,       // Process pressure in bar (0.00 to 10.00)
+        faultActive: false,  // Simulates broken wire / loss of loop power (~0 mA)
+        animTime: 0,
+        pulseOffset: 0,
+      };
+
+      // DOM References
+      const appRoot = document.getElementById('appRoot');
+      const replayAnimBtn = document.getElementById('replayAnimBtn');
+      const faultToggleSwitch = document.getElementById('faultToggleSwitch');
+      const faultToggleLabel = document.getElementById('faultToggleLabel');
+      const faultAlertBanner = document.getElementById('faultAlertBanner');
+      const pressureSlider = document.getElementById('pressureSlider');
+      const sliderPressureBadge = document.getElementById('sliderPressureBadge');
+      const presetButtons = document.querySelectorAll('.preset-btn');
+      const bulletItems = document.querySelectorAll('#scalingBullets li');
+
+      // Stage readout elements
+      const pipelineStatusPill = document.getElementById('pipelineStatusPill');
+      const stage1Pressure = document.getElementById('stage1Pressure');
+      const stage1SpanPct = document.getElementById('stage1SpanPct');
+
+      const stage2Card = document.getElementById('stage2Card');
+      const stage2Badge = document.getElementById('stage2Badge');
+      const stage2Current = document.getElementById('stage2Current');
+      const stage2StatusText = document.getElementById('stage2StatusText');
+
+      const stage3Card = document.getElementById('stage3Card');
+      const stage3RawInt = document.getElementById('stage3RawInt');
+      const stage3RawHex = document.getElementById('stage3RawHex');
+      const stage3RangeNote = document.getElementById('stage3RangeNote');
+
+      const stage4Card = document.getElementById('stage4Card');
+      const stage4AlarmBadge = document.getElementById('stage4AlarmBadge');
+      const stage4NormOut = document.getElementById('stage4NormOut');
+      const stage4ScaledOut = document.getElementById('stage4ScaledOut');
+
+      // FBD & Formula elements
+      const wireBreakFlagDisplay = document.getElementById('wireBreakFlagDisplay');
+      const fbdIw64 = document.getElementById('fbdIw64');
+      const fbdNormOut = document.getElementById('fbdNormOut');
+      const fbdScaleIn = document.getElementById('fbdScaleIn');
+      const fbdScaleOut = document.getElementById('fbdScaleOut');
+
+      const formulaStep1 = document.getElementById('formulaStep1');
+      const formulaStep2 = document.getElementById('formulaStep2');
+      const formulaStep3 = document.getElementById('formulaStep3');
+      const formulaStep4 = document.getElementById('formulaStep4');
+
+      // Canvases
+      const pipelineCanvas = document.getElementById('pipelineCanvas');
+      const pipelineCtx = pipelineCanvas.getContext('2d');
+      const curveCanvas = document.getElementById('curveCanvas');
+      const curveCtx = curveCanvas.getContext('2d');
+
+      /**
+       * Converts a signed 16-bit integer (-32768..32767) into Siemens S7 hex format (16#XXXX).
+       */
+      function toS7Hex(int16Val) {
+        const unsigned = int16Val & 0xffff;
+        return '16#' + unsigned.toString(16).toUpperCase().padStart(4, '0');
+      }
+
+      /**
+       * Computes complete signal chain telemetry from current state.
+       */
+      function computeSignalChain() {
+        const p = state.pressure;
+        const spanPct = (p / 10.0) * 100;
+
+        if (state.faultActive) {
+          const currentMA = 0.0;
+          const rawInt = -32768; // Siemens S7 underflow / wire break representation (16#8000)
+          const rawHex = toS7Hex(rawInt);
+          const normRaw = rawInt / 27648.0; // -1.1852
+          const scaledBar = 0.0; // Diagnostic fault safe fallback / clamped PV
+          return {
+            pressure: p,
+            spanPct,
+            currentMA,
+            rawInt,
+            rawHex,
+            normRaw,
+            scaledBar,
+            wireBreakAlarm: true,
+          };
+        }
+
+        const currentMA = 4.0 + (p / 10.0) * 16.0;
+        const rawInt = Math.round(((currentMA - 4.0) / 16.0) * 27648);
+        const rawHex = toS7Hex(rawInt);
+        const normRaw = rawInt / 27648.0;
+        const scaledBar = normRaw * 10.0;
+        const wireBreakAlarm = currentMA < 3.6 || rawInt < -691;
+
+        return {
+          pressure: p,
+          spanPct,
+          currentMA,
+          rawInt,
+          rawHex,
+          normRaw,
+          scaledBar,
+          wireBreakAlarm,
+        };
+      }
+
+      /**
+       * Replays staggered reveal animation on the training note and cards.
+       */
+      function playNoteAnimation() {
+        appRoot.classList.remove('reveal-ready');
+        void appRoot.offsetWidth;
+        requestAnimationFrame(() => {
+          appRoot.classList.add('reveal-ready');
+        });
+      }
+
+      /**
+       * Updates all DOM readouts, FBD boxes, formula cards, and highlight states.
+       */
+      function syncUI() {
+        const data = computeSignalChain();
+        const isFault = state.faultActive;
+
+        // Slider badge & gradient fill
+        sliderPressureBadge.textContent = `${data.pressure.toFixed(2)} bar`;
+        if (isFault) {
+          pressureSlider.classList.add('fault-mode');
+          pressureSlider.style.background = 'linear-gradient(to right, #ef4444 0%, #fecaca 100%)';
+          faultToggleLabel.className = 'inline-flex items-center justify-between sm:justify-start gap-3 px-4 py-2.5 rounded-xl border-2 border-red-600 bg-red-100 transition cursor-pointer select-none shadow-sm';
+          faultAlertBanner.classList.remove('hidden');
+        } else {
+          pressureSlider.classList.remove('fault-mode');
+          pressureSlider.style.background = `linear-gradient(to right, #2563eb 0%, #10b981 ${data.spanPct}%, #e2e8f0 ${data.spanPct}%, #e2e8f0 100%)`;
+          faultToggleLabel.className = 'inline-flex items-center justify-between sm:justify-start gap-3 px-4 py-2.5 rounded-xl border-2 border-red-400 bg-red-50/80 hover:bg-red-100/80 transition cursor-pointer select-none shadow-sm';
+          faultAlertBanner.classList.add('hidden');
+        }
+
+        // Pipeline header status pill
+        if (isFault) {
+          pipelineStatusPill.textContent = 'WIRE BREAK / UNDERFLOW (~0 mA)';
+          pipelineStatusPill.className = 'self-start sm:self-auto px-3 py-1 rounded-full text-xs font-mono font-extrabold bg-red-600 text-white shadow-sm';
+        } else {
+          pipelineStatusPill.textContent = 'NORMAL (4–20 mA)';
+          pipelineStatusPill.className = 'self-start sm:self-auto px-3 py-1 rounded-full text-xs font-mono font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300';
+        }
+
+        // Stage 1: Field Transmitter
+        stage1Pressure.textContent = data.pressure.toFixed(2);
+        stage1SpanPct.textContent = `${data.spanPct.toFixed(1)}% of 0–10 bar range`;
+
+        // Stage 2: 4-20 mA Current Loop
+        stage2Current.textContent = data.currentMA.toFixed(2);
+        if (isFault) {
+          stage2Card.className = 'rounded-xl border-2 border-red-400 bg-red-50/80 p-3.5 flex flex-col justify-between transition';
+          stage2Badge.textContent = 'FAULT';
+          stage2Badge.className = 'font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-red-600 text-white';
+          stage2Current.className = 'font-mono text-2xl font-black text-red-600';
+          stage2StatusText.textContent = 'WIRE BREAK / UNDERFLOW (~0 mA)';
+          stage2StatusText.className = 'font-mono text-[11px] font-extrabold text-red-700 mt-0.5';
+        } else {
+          stage2Card.className = 'rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 flex flex-col justify-between transition';
+          stage2Badge.textContent = 'NORMAL';
+          stage2Badge.className = 'font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800';
+          stage2Current.className = 'font-mono text-2xl font-black text-emerald-600';
+          stage2StatusText.textContent = 'NORMAL (4–20 mA)';
+          stage2StatusText.className = 'font-mono text-[11px] font-bold text-emerald-700 mt-0.5';
+        }
+
+        // Stage 3: PLC Analog Input Card (%IW64)
+        stage3RawInt.textContent = `${data.rawInt}`;
+        stage3RawHex.textContent = data.rawHex;
+        if (isFault) {
+          stage3Card.className = 'rounded-xl border-2 border-red-400 bg-red-50/80 p-3.5 flex flex-col justify-between transition';
+          stage3RawInt.className = 'font-mono text-2xl font-black text-red-600';
+          stage3RangeNote.textContent = 'Underflow (< -4864 / -32768)';
+          stage3RangeNote.className = 'font-mono text-[11px] font-bold text-red-700 mt-0.5';
+        } else {
+          stage3Card.className = 'rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 flex flex-col justify-between transition';
+          stage3RawInt.className = 'font-mono text-2xl font-black text-slate-900';
+          stage3RangeNote.textContent = 'Nominal: 0 to 27648';
+          stage3RangeNote.className = 'font-mono text-[11px] font-semibold text-slate-500 mt-0.5';
+        }
+
+        // Stage 4: TIA Portal Scaling Blocks
+        stage4NormOut.textContent = data.normRaw.toFixed(4);
+        stage4ScaledOut.textContent = isFault ? '0.00 bar (FAULT)' : `${data.scaledBar.toFixed(2)} bar`;
+        if (data.wireBreakAlarm) {
+          stage4Card.className = 'rounded-xl border-2 border-red-400 bg-red-50/80 p-3.5 flex flex-col justify-between transition';
+          stage4AlarmBadge.textContent = 'ALM: TRUE';
+          stage4AlarmBadge.className = 'font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-red-600 text-white';
+          stage4NormOut.className = 'font-extrabold text-red-600';
+          stage4ScaledOut.className = 'font-black text-red-600';
+        } else {
+          stage4Card.className = 'rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 flex flex-col justify-between transition';
+          stage4AlarmBadge.textContent = 'ALM: FALSE';
+          stage4AlarmBadge.className = 'font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800';
+          stage4NormOut.className = 'font-extrabold text-indigo-700';
+          stage4ScaledOut.className = 'font-black text-blue-700';
+        }
+
+        // TIA Portal FBD Monitor
+        fbdIw64.textContent = `${data.rawInt} (${data.rawHex})`;
+        fbdNormOut.textContent = data.normRaw.toFixed(4);
+        fbdScaleIn.textContent = data.normRaw.toFixed(4);
+        fbdScaleOut.textContent = isFault ? '0.00 bar [FAULT]' : `${data.scaledBar.toFixed(2)} bar`;
+
+        if (data.wireBreakAlarm) {
+          wireBreakFlagDisplay.textContent = 'Wire_Break_Alarm = TRUE (IW64 < -691)';
+          wireBreakFlagDisplay.className = 'font-mono text-xs font-extrabold px-2.5 py-0.5 rounded bg-red-600 text-white';
+        } else {
+          wireBreakFlagDisplay.textContent = 'Wire_Break_Alarm = FALSE (IW64 ≥ -691)';
+          wireBreakFlagDisplay.className = 'font-mono text-xs font-extrabold px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        }
+
+        // Step-by-Step Mathematical Formula Breakdown
+        if (isFault) {
+          formulaStep1.textContent = 'I ≈ 0.00 mA (Open Loop)';
+          formulaStep2.textContent = 'Raw = -32768 (Underflow)';
+          formulaStep3.textContent = 'Norm = -1.1852 (Invalid)';
+          formulaStep4.textContent = 'Alarm = TRUE → 0.00 bar';
+        } else {
+          formulaStep1.textContent = `I = 4 + (${data.pressure.toFixed(2)}/10)×16 = ${data.currentMA.toFixed(2)} mA`;
+          formulaStep2.textContent = `Raw = ((${data.currentMA.toFixed(2)}-4)/16)×27648 = ${data.rawInt}`;
+          formulaStep3.textContent = `Norm = ${data.rawInt} / 27648 = ${data.normRaw.toFixed(4)}`;
+          formulaStep4.textContent = `Scaled = ${data.normRaw.toFixed(4)} × 10 = ${data.scaledBar.toFixed(2)} bar`;
+        }
+
+        // Highlight active scaling bullet on left note
+        bulletItems.forEach((li) => {
+          const band = li.getAttribute('data-band');
+          li.classList.remove('ring-2', 'ring-blue-500', 'ring-emerald-500', 'ring-amber-500', 'bg-blue-50/50', 'bg-emerald-50/50', 'bg-amber-50/50');
+          if (!isFault) {
+            if (band === 'min' && Math.abs(data.pressure) < 0.001) {
+              li.classList.add('ring-2', 'ring-blue-500', 'bg-blue-50/50');
+            } else if (band === 'max' && Math.abs(data.pressure - 10) < 0.001) {
+              li.classList.add('ring-2', 'ring-emerald-500', 'bg-emerald-50/50');
+            } else if (band === 'prop' && data.pressure > 0 && data.pressure < 10) {
+              li.classList.add('ring-2', 'ring-amber-500', 'bg-amber-50/50');
+            }
+          }
+        });
+      }
+
+      /**
+       * Resizes a canvas element cleanly to match its container and devicePixelRatio.
+       */
+      function resizeCanvas(canvas) {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const width = Math.max(280, Math.floor(rect.width));
+        const height = Math.max(210, Math.floor(rect.height));
+
+        if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
+          canvas.width = width * dpr;
+          canvas.height = height * dpr;
+        }
+        return { width, height, dpr };
+      }
+
+      /**
+       * Helper to draw rounded rectangles on a 2D canvas context.
+       */
+      function drawRoundRect(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      /**
+       * Draws the animated Field Transmitter (PT-101) -> 4-20 mA Loop -> PLC AI (%IW64) diagram.
+       */
+      function drawPipelineDiagram() {
+        const { width, height, dpr } = resizeCanvas(pipelineCanvas);
+        const ctx = pipelineCtx;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, width, height);
+
+        const data = computeSignalChain();
+        const isFault = state.faultActive;
+
+        // Responsive block dimensions
+        const boxW = Math.min(205, Math.max(138, width * 0.28));
+        const boxH = Math.min(156, height * 0.66);
+        const leftX = Math.max(16, width * 0.045);
+        const rightX = width - boxW - Math.max(16, width * 0.045);
+        const boxY = (height - boxH) / 2 + 6;
+
+        const topWireY = boxY + 38;
+        const botWireY = boxY + boxH - 36;
+        const wireStartX = leftX + boxW;
+        const wireEndX = rightX;
+
+        // Top status caption
+        ctx.font = '800 11.5px Inter, sans-serif';
+        ctx.fillStyle = isFault ? '#dc2626' : '#0f172a';
+        ctx.textAlign = 'left';
+        ctx.fillText(
+          isFault
+            ? 'FAULT CONDITION: Open Wire / Loss of 24V Loop Power (~0.00 mA → %IW64 = -32768)'
+            : `LIVE LOOP: ${data.pressure.toFixed(2)} bar → ${data.currentMA.toFixed(2)} mA → %IW64 = ${data.rawInt} (${data.rawHex})`,
+          16,
+          22
+        );
+
+        // Draw Top Conductor (4-20 mA Signal +)
+        ctx.lineWidth = 4;
+        if (isFault) {
+          const gapStart = wireStartX + (wireEndX - wireStartX) * 0.43;
+          const gapEnd = wireStartX + (wireEndX - wireStartX) * 0.57;
+
+          ctx.strokeStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.moveTo(wireStartX, topWireY);
+          ctx.lineTo(gapStart, topWireY);
+          ctx.moveTo(gapEnd, topWireY);
+          ctx.lineTo(wireEndX, topWireY);
+          ctx.stroke();
+
+          // Open circuit spark X
+          const alpha = 0.45 + 0.55 * Math.abs(Math.sin(state.animTime * 7));
+          ctx.strokeStyle = `rgba(220, 38, 38, ${alpha})`;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(gapStart, topWireY - 9);
+          ctx.lineTo(gapEnd, topWireY + 9);
+          ctx.moveTo(gapEnd, topWireY - 9);
+          ctx.lineTo(gapStart, topWireY + 9);
+          ctx.stroke();
+
+          ctx.fillStyle = '#dc2626';
+          ctx.font = '800 10.5px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('OPEN / ~0 mA', (gapStart + gapEnd) / 2, topWireY - 13);
+        } else {
+          ctx.strokeStyle = '#2563eb';
+          ctx.beginPath();
+          ctx.moveTo(wireStartX, topWireY);
+          ctx.lineTo(wireEndX, topWireY);
+          ctx.stroke();
+        }
+
+        // Draw Bottom Return Conductor
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = isFault ? '#fca5a5' : '#64748b';
+        ctx.beginPath();
+        ctx.moveTo(wireStartX, botWireY);
+        ctx.lineTo(wireEndX, botWireY);
+        ctx.stroke();
+
+        // Animated current flow particles along 2-wire loop
+        if (!isFault) {
+          const wireLen = Math.max(40, wireEndX - wireStartX);
+          const speedFactor = Math.max(0.35, (data.currentMA - 3) / 17);
+          const spacing = 54;
+          const count = Math.max(2, Math.floor(wireLen / spacing));
+          const travel = (state.pulseOffset * 52 * speedFactor) % spacing;
+          const pulseColor = data.currentMA <= 4.05 ? '#2563eb' : '#10b981';
+          const r = 4.2 + ((data.currentMA - 4) / 16) * 2.2;
+
+          for (let i = -1; i <= count; i++) {
+            const xTop = wireStartX + i * spacing + travel;
+            if (xTop >= wireStartX + 6 && xTop <= wireEndX - 6) {
+              ctx.beginPath();
+              ctx.arc(xTop, topWireY, r + 4, 0, Math.PI * 2);
+              ctx.fillStyle = pulseColor + '30';
+              ctx.fill();
+
+              ctx.beginPath();
+              ctx.arc(xTop, topWireY, r, 0, Math.PI * 2);
+              ctx.fillStyle = pulseColor;
+              ctx.fill();
+
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.moveTo(xTop + 2, topWireY);
+              ctx.lineTo(xTop - 1.5, topWireY - 2);
+              ctx.lineTo(xTop - 1.5, topWireY + 2);
+              ctx.closePath();
+              ctx.fill();
+            }
+
+            const xBot = wireEndX - (i * spacing + travel);
+            if (xBot >= wireStartX + 6 && xBot <= wireEndX - 6) {
+              ctx.beginPath();
+              ctx.arc(xBot, botWireY, 3.5, 0, Math.PI * 2);
+              ctx.fillStyle = '#0d9488';
+              ctx.fill();
+            }
+          }
+        }
+
+        // Left Box: Field Transmitter (PT-101, 0-10 bar)
+        ctx.save();
+        drawRoundRect(ctx, leftX, boxY, boxW, boxH, 13);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = isFault ? '#ef4444' : '#2563eb';
+        ctx.stroke();
+
+        drawRoundRect(ctx, leftX + 8, boxY + 8, boxW - 16, 22, 6);
+        ctx.fillStyle = isFault ? '#fee2e2' : '#eff6ff';
+        ctx.fill();
+        ctx.fillStyle = isFault ? '#b91c1c' : '#1d4ed8';
+        ctx.font = '800 10.5px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('PT-101 (0–10 bar)', leftX + boxW / 2, boxY + 23);
+
+        // Animated Analog Pressure Gauge Dial
+        const dialX = leftX + boxW / 2;
+        const dialY = boxY + boxH * 0.56;
+        const dialR = Math.min(28, boxH * 0.21);
+
+        ctx.beginPath();
+        ctx.arc(dialX, dialY, dialR, 0, Math.PI * 2);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.stroke();
+
+        // Gauge arc & needle
+        const angle = ((-135 + (data.pressure / 10) * 270) * Math.PI) / 180;
+        ctx.beginPath();
+        ctx.moveTo(dialX, dialY);
+        ctx.lineTo(dialX + Math.sin(angle) * (dialR - 5), dialY - Math.cos(angle) * (dialR - 5));
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#2563eb';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(dialX, dialY, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '800 11px "JetBrains Mono", monospace';
+        ctx.fillText(`${data.pressure.toFixed(2)} bar`, leftX + boxW / 2, boxY + boxH - 10);
+        ctx.restore();
+
+        // Right Box: Siemens S7-1200/1500 AI Module (%IW64)
+        ctx.save();
+        drawRoundRect(ctx, rightX, boxY, boxW, boxH, 13);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = isFault ? '#ef4444' : '#0d9488';
+        ctx.stroke();
+
+        drawRoundRect(ctx, rightX + 8, boxY + 8, boxW - 16, 22, 6);
+        ctx.fillStyle = isFault ? '#fee2e2' : '#f0fdfa';
+        ctx.fill();
+        ctx.fillStyle = isFault ? '#b91c1c' : '#0f766e';
+        ctx.font = '800 10.5px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('S7-1200/1500 AI (%IW64)', rightX + boxW / 2, boxY + 23);
+
+        drawRoundRect(ctx, rightX + 12, boxY + 38, boxW - 24, boxH - 48, 8);
+        ctx.fillStyle = isFault ? '#fef2f2' : '#f8fafc';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = isFault ? '#fca5a5' : '#e2e8f0';
+        ctx.stroke();
+
+        ctx.fillStyle = isFault ? '#dc2626' : '#0f172a';
+        ctx.font = '900 14px "JetBrains Mono", monospace';
+        ctx.fillText(`IW64: ${data.rawInt}`, rightX + boxW / 2, boxY + boxH * 0.52);
+
+        ctx.fillStyle = isFault ? '#b91c1c' : '#0f766e';
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        ctx.fillText(`${data.rawHex} | Norm: ${data.normRaw.toFixed(2)}`, rightX + boxW / 2, boxY + boxH * 0.69);
+
+        ctx.fillStyle = isFault ? '#dc2626' : '#1d4ed8';
+        ctx.font = '800 11px Inter, sans-serif';
+        ctx.fillText(
+          isFault ? 'Alarm: TRUE → 0.00 bar' : `Scaled: ${data.scaledBar.toFixed(2)} bar`,
+          rightX + boxW / 2,
+          boxY + boxH * 0.84
+        );
+        ctx.restore();
+
+        // Center wire labels
+        const midX = (wireStartX + wireEndX) / 2;
+        ctx.font = '800 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isFault ? '#dc2626' : '#1d4ed8';
+        ctx.fillText(`${data.currentMA.toFixed(2)} mA Signal →`, midX, topWireY - 8);
+
+        ctx.fillStyle = '#475569';
+        ctx.fillText('← 24 VDC Loop Return', midX, botWireY + 14);
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws the dual-axis transfer characteristic curve:
+       *   - X-axis: Process Pressure (0 to 10 bar)
+       *   - Left Y-axis: Loop Current (4 to 20 mA, plus 0 mA fault floor)
+       *   - Right Y-axis: Siemens PLC Raw Integer (0 to 27648, plus -32768 underflow indicator)
+       */
+      function drawTransferCurve() {
+        const { width, height, dpr } = resizeCanvas(curveCanvas);
+        const ctx = curveCtx;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, width, height);
+
+        const data = computeSignalChain();
+        const isFault = state.faultActive;
+
+        const padLeft = 56;
+        const padRight = 64;
+        const padTop = 24;
+        const padBottom = 42;
+
+        const plotW = Math.max(120, width - padLeft - padRight);
+        const plotH = Math.max(110, height - padTop - padBottom);
+
+        // Left Y-axis: -2 mA to 22 mA
+        // Note: 4 mA corresponds to Raw = 0; 20 mA corresponds to Raw = 27648
+        const yMin = -2;
+        const yMax = 22;
+        const xMin = 0;
+        const xMax = 10;
+
+        const xToPx = (bar) => padLeft + ((bar - xMin) / (xMax - xMin)) * plotW;
+        const yToPx = (ma) => padTop + plotH - ((ma - yMin) / (yMax - yMin)) * plotH;
+
+        const yFaultTop = yToPx(3.6);
+        const yFaultBot = yToPx(-2);
+        const yLiveZero = yToPx(4);
+        const yFullScale = yToPx(20);
+
+        // Shaded Underflow / Wire Break Zone (< 3.6 mA)
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.09)';
+        ctx.fillRect(padLeft, yFaultTop, plotW, Math.max(0, yFaultBot - yFaultTop));
+
+        // Shaded Nominal 4–20 mA / 0–27648 Range
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.04)';
+        ctx.fillRect(padLeft, yFullScale, plotW, Math.max(0, yLiveZero - yFullScale));
+
+        // Gridlines + Left Axis (mA) + Right Axis (PLC Raw Integer)
+        const ticks = [
+          { ma: 0, rawLabel: '-32768' },
+          { ma: 4, rawLabel: '0' },
+          { ma: 8, rawLabel: '6912' },
+          { ma: 12, rawLabel: '13824' },
+          { ma: 16, rawLabel: '20736' },
+          { ma: 20, rawLabel: '27648' },
+        ];
+
+        ctx.font = '700 10.5px "JetBrains Mono", monospace';
+        ctx.textBaseline = 'middle';
+
+        ticks.forEach((t) => {
+          const y = yToPx(t.ma);
+          ctx.beginPath();
+          ctx.moveTo(padLeft, y);
+          ctx.lineTo(padLeft + plotW, y);
+
+          if (t.ma === 4) {
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 4]);
+          } else if (t.ma === 0) {
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([3, 3]);
+          } else {
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([]);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Left Y-axis label (mA)
+          ctx.textAlign = 'right';
+          ctx.fillStyle = t.ma === 4 ? '#b45309' : t.ma === 0 ? '#dc2626' : '#1d4ed8';
+          ctx.fillText(`${t.ma} mA`, padLeft - 8, y);
+
+          // Right Y-axis label (PLC Raw INT)
+          ctx.textAlign = 'left';
+          ctx.fillStyle = t.ma === 4 ? '#b45309' : t.ma === 0 ? '#dc2626' : '#0f766e';
+          ctx.fillText(t.rawLabel, padLeft + plotW + 8, y);
+        });
+
+        // Vertical gridlines & Pressure labels (X-axis)
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        for (let b = 0; b <= 10; b += 2) {
+          const x = xToPx(b);
+          ctx.beginPath();
+          ctx.moveTo(x, padTop);
+          ctx.lineTo(x, padTop + plotH);
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          ctx.fillStyle = '#475569';
+          ctx.fillText(`${b} bar`, x, padTop + plotH + 8);
+        }
+
+        // X-axis title
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '800 11.5px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Process Pressure (0–10 bar)', padLeft + plotW / 2, height - 12);
+
+        // Annotations for Live Zero and Underflow Zone
+        ctx.save();
+        ctx.fillStyle = '#b45309';
+        ctx.font = '700 10.5px Inter, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText('Live Zero: 4 mA = Raw 0', padLeft + plotW - 6, yLiveZero - 4);
+
+        ctx.fillStyle = '#dc2626';
+        ctx.textBaseline = 'top';
+        ctx.fillText('Underflow / Wire Break (< 3.6 mA → -32768)', padLeft + plotW - 6, yFaultTop + 4);
+        ctx.restore();
+
+        // Draw Linear Characteristic Line: (0 bar, 4 mA / Raw 0) -> (10 bar, 20 mA / Raw 27648)
+        ctx.beginPath();
+        ctx.moveTo(xToPx(0), yToPx(4));
+        ctx.lineTo(xToPx(10), yToPx(20));
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = '#2563eb';
+        ctx.stroke();
+
+        // Anchor circles at 0 bar and 10 bar
+        [
+          { p: 0, ma: 4, color: '#2563eb' },
+          { p: 10, ma: 20, color: '#10b981' },
+        ].forEach((pt) => {
+          ctx.beginPath();
+          ctx.arc(xToPx(pt.p), yToPx(pt.ma), 5, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = pt.color;
+          ctx.stroke();
+        });
+
+        // Live Operating Point Marker
+        const ptX = xToPx(data.pressure);
+        const ptY = yToPx(data.currentMA);
+
+        // Crosshair guidelines
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = isFault ? 'rgba(239, 68, 68, 0.6)' : 'rgba(15, 23, 42, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ptX, ptY);
+        ctx.lineTo(ptX, padTop + plotH);
+        ctx.moveTo(padLeft, ptY);
+        ctx.lineTo(padLeft + plotW, ptY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Pulsing halo
+        const pulseR = 8 + 3 * Math.sin(state.animTime * 6);
+        ctx.beginPath();
+        ctx.arc(ptX, ptY, pulseR, 0, Math.PI * 2);
+        ctx.fillStyle = isFault ? 'rgba(239, 68, 68, 0.24)' : 'rgba(16, 185, 129, 0.24)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(ptX, ptY, 6, 0, Math.PI * 2);
+        ctx.fillStyle = isFault ? '#ef4444' : '#10b981';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        // Floating dual-readout tooltip badge
+        const badgeText = isFault
+          ? `FAULT: 0.00 mA | IW64: -32768`
+          : `${data.pressure.toFixed(2)} bar | ${data.currentMA.toFixed(2)} mA | IW64: ${data.rawInt}`;
+
+        ctx.font = '700 10.5px "JetBrains Mono", monospace';
+        const textW = ctx.measureText(badgeText).width + 14;
+        const badgeH = 22;
+        let bx = ptX + 10;
+        let by = ptY - badgeH - 7;
+        if (bx + textW > padLeft + plotW) bx = ptX - textW - 10;
+        if (by < padTop) by = ptY + 10;
+
+        ctx.save();
+        drawRoundRect(ctx, bx, by, textW, badgeH, 6);
+        ctx.fillStyle = isFault ? '#dc2626' : '#0f172a';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, bx + textW / 2, by + badgeH / 2 + 0.5);
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // Interactive Event Listeners
+      pressureSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!Number.isNaN(val)) {
+          state.pressure = Math.max(0, Math.min(10, val));
+          if (state.faultActive) {
+            state.faultActive = false;
+            faultToggleSwitch.checked = false;
+          }
+          syncUI();
+        }
+      });
+
+      presetButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = parseFloat(btn.getAttribute('data-preset'));
+          if (!Number.isNaN(val)) {
+            state.pressure = val;
+            state.faultActive = false;
+            faultToggleSwitch.checked = false;
+            pressureSlider.value = val.toFixed(2);
+            syncUI();
+          }
+        });
+      });
+
+      faultToggleSwitch.addEventListener('change', (e) => {
+        state.faultActive = Boolean(e.target.checked);
+        syncUI();
+      });
+
+      replayAnimBtn.addEventListener('click', () => {
+        playNoteAnimation();
+      });
+
+      // Continuous Animation Loop
+      let lastTimestamp = null;
+      function animate(timestamp) {
+        if (lastTimestamp === null) lastTimestamp = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+        lastTimestamp = timestamp;
+
+        state.animTime += dt;
+        if (!state.faultActive) {
+          state.pulseOffset += dt;
+        }
+
+        drawPipelineDiagram();
+        drawTransferCurve();
+
+        requestAnimationFrame(animate);
+      }
+
+      window.addEventListener('load', () => {
+        syncUI();
+        playNoteAnimation();
+        requestAnimationFrame(animate);
+      });
+
+      window.addEventListener('resize', () => {
+        drawPipelineDiagram();
+        drawTransferCurve();
+      });
+    })();
+  </script>
+</body>
+</html>
